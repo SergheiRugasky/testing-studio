@@ -47,7 +47,15 @@ public sealed partial class ArtifactStore(EngineOptions options)
         using var document = JsonDocument.Parse(raw);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
             throw new JsonException("Summary must be an object.");
-        return new RunDetail(id, document.RootElement.Clone(), ProjectSpecs(dir).Length > 0 || SpecPath(dir) is not null);
+        JsonElement? delivery = null;
+        var latest = Directory.EnumerateFiles(dir, "delivery-*.json")
+            .Where(file => !IsLink(file)).OrderByDescending(file => file, StringComparer.Ordinal).FirstOrDefault();
+        if (latest is not null)
+        {
+            using var receipt = JsonDocument.Parse(await ReadBoundedAsync(latest, cancellationToken));
+            if (receipt.RootElement.ValueKind == JsonValueKind.Object) delivery = receipt.RootElement.Clone();
+        }
+        return new RunDetail(id, document.RootElement.Clone(), ProjectSpecs(dir).Length > 0 || SpecPath(dir) is not null, delivery);
     }
 
     public async Task<string?> ReadSpecAsync(string id, CancellationToken cancellationToken)
@@ -70,6 +78,48 @@ public sealed partial class ArtifactStore(EngineOptions options)
         }
         var spec = SpecPath(dir);
         return spec is null ? null : await ReadBoundedAsync(spec, cancellationToken);
+    }
+
+    public async Task<Dictionary<string, string>?> ReadProjectAsync(string id, CancellationToken cancellationToken)
+    {
+        var detail = await ReadAsync(id, cancellationToken);
+        if (detail is null || String(detail.Summary, "status") != "accepted") return null;
+        var project = Path.Combine(RunsRoot, id, "playwright-project");
+        if (!Directory.Exists(project) || IsLink(project) || IsLink(Path.Combine(options.Root, "artifacts"))) return null;
+        var cases = Array(Property(Property(detail.Summary, "plan"), "cases"))
+            .Select(item => String(item, "id")).ToArray();
+        if (cases.Length is < 1 or > 8 || cases.Distinct().Count() != cases.Length ||
+            cases.Any(item => item is null || !SpecNamePattern().IsMatch(item + ".spec.ts"))) return null;
+        var names = new List<string>
+        {
+            "package.json", "playwright.config.ts", "README.md", "manifest.json",
+            "fixtures/expert-register.html", "fixtures/expert-register.fixture.ts",
+            "pages/expert-register.page.ts", "steps/expert.steps.ts", "assertions/expert.assertions.ts"
+        };
+        var workflows = Path.Combine(project, "workflows");
+        if (Directory.Exists(workflows))
+        {
+            if (IsLink(workflows)) throw new IOException("Linked project directory.");
+            names.Add("workflows/expert.workflow.ts");
+        }
+        foreach (var item in cases)
+        {
+            names.Add("tests/" + item + ".spec.ts");
+            names.Add("test-data/" + item + ".json");
+        }
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        long total = 0;
+        foreach (var name in names)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var file = Path.Combine(project, name);
+            if (IsLink(Path.GetDirectoryName(file)!) || IsLink(file)) throw new IOException("Linked project file.");
+            var content = await ReadBoundedAsync(file, cancellationToken);
+            total += content.Length;
+            if (total > MaximumArtifactBytes) throw new IOException("Project exceeds size limit.");
+            result.Add(name, content);
+        }
+        return result;
     }
 
     private string? RunDirectory(string id)

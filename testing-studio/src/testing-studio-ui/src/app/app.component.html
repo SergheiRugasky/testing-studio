@@ -1,7 +1,26 @@
+<ng-template #outputControls>
+  <div class="destination-control">
+    <label>Output directory
+      <input maxlength="2048" placeholder="Leave blank for the engine default" [ngModel]="browserFolder()?.name ?? destination()" [readonly]="!!browserFolder()" (ngModelChange)="changeDestination($event)" [disabled]="running()||busy()||checkingDestination()">
+    </label>
+    <div class="actions">
+      <button class="secondary" (click)="browseDestination()" [disabled]="running()||busy()||checkingDestination()||!pickerAvailable">Browse…</button>
+      <button class="secondary" (click)="checkDestination()" [disabled]="running()||busy()||checkingDestination()||!destination()||!!browserFolder()">Check path</button>
+      <button class="secondary" (click)="resetDestination()" [disabled]="running()||busy()||checkingDestination()">Reset</button>
+    </div>
+    @if(checkingDestination()){<p class="muted" role="status">{{browsingDestination() ? 'Select a folder in the Windows dialog…' : 'Checking output directory…'}}</p>}
+    @if(destinationError()){<p class="error-text" role="alert">{{destinationError()}}</p>}
+    @if(browserFolder();as folder){<p class="resolved-output">Output: {{folder.name}}/{{outputRunId()}}</p>}
+    @else if(!destination()){<p class="resolved-output">Output: {{defaultOutput()}}</p>}
+    @else if(destinationReady()){<p class="resolved-output">Output: {{destinationPreview()}}</p>}
+    @else{<p class="muted">Check the path to preview the resolved run directory. Existing exports are not overwritten.</p>}
+    <small>Approved roots for manually typed paths: {{config()?.outputRoots?.join(' · ')||'Unavailable'}}. @if(!pickerAvailable){Browser picker unavailable; use Chrome or Edge, or enter a path manually.}</small>
+  </div>
+</ng-template>
 <div class="studio">
   <aside class="sidebar">
     <div class="brand"><div class="brand-mark">TS</div><div><strong>Testing Studio</strong><span>Local workspace</span></div></div>
-    <button class="primary new-run" [attr.aria-pressed]="configuring()" (click)="configuring.set(true)">＋ New run</button>
+    <button class="primary new-run" [attr.aria-pressed]="configuring()" (click)="openNewRun()">＋ New run</button>
     <button class="workspace-link" [class.selected]="!configuring()" (click)="configuring.set(false)">Run workspace</button>
     <div class="sidebar-heading">RUN HISTORY <button class="icon-button" (click)="initialize()" aria-label="Refresh history">↻</button></div>
     <input class="search" aria-label="Search run history" placeholder="Search runs..." [ngModel]="search()" (ngModelChange)="search.set($event)">
@@ -16,6 +35,8 @@
     <div class="sidebar-footer"><div class="run-row"><span class="status-dot" [class.good]="config()?.engineAvailable"></span>{{config()?.engineAvailable?'Engine available':'Engine unavailable'}}</div><span class="path" [title]="config()?.enginePath">{{config()?.enginePath||'Local API'}}</span></div>
   </aside>
   <main class="workspace">
+    @if(delivering()){<p role="status">Copying validated project to selected folder…</p>}
+    @if(deliveryNotice()){<p role="status" class="resolved-output">{{deliveryNotice()}}</p>}
     @if(running()&& (configuring()||view()!=='execution')){<div class="surface stage-detail"><span><strong>Execution in progress</strong> · {{job()?.operation}}</span><button class="secondary" (click)="configuring.set(false);setView('execution')">View live execution</button></div>}
     @if(error()){<div class="error-banner" role="alert">{{error()}} <button (click)="error.set('')" aria-label="Dismiss error">×</button></div>}
     @if(configuring()){
@@ -28,10 +49,9 @@
             <label>Review model<select [ngModel]="reviewModel()" (ngModelChange)="reviewModel.set($event)" [disabled]="running()">@for(option of config()?.models??[];track option){<option [value]="option">{{shortModel(option)}}</option>}</select></label>
           </div>
           <label>Requirement <span class="muted">Optional · synthetic fixture only</span><textarea rows="3" maxlength="500" placeholder="Verify expert creation and its edge cases" [ngModel]="requirement()" (ngModelChange)="requirement.set($event)" [disabled]="running()"></textarea></label>
-          <label>Output folder <span class="muted">Within engine artifacts/exports</span><input maxlength="64" [ngModel]="outputFolder()" (ngModelChange)="outputFolder.set($event)" [disabled]="running()"></label>
-          @if(!validOutputFolder()){<p class="error-text" role="alert">Use a simple folder name: letters, numbers, dash or underscore; no paths or reserved names.</p>}
+          <ng-container *ngTemplateOutlet="outputControls"></ng-container>
           <div class="safeguards"><h3>Execution safeguards</h3><p>✓ Tool-denied agents · Restricted test definitions</p><p>✓ Baseline and mutation acceptance gates · Bounded retries</p><small>Existing engine policy, read-only</small></div>
-          <div class="actions"><button class="primary" [disabled]="!validOutputFolder()||running()||busy()||!config()?.engineAvailable" (click)="generate()">Generate &amp; validate</button><button class="secondary" [disabled]="!validOutputFolder()||running()||busy()||!config()?.engineAvailable" (click)="selfTest()">Self-test</button></div>
+          <div class="actions"><button class="primary" [disabled]="!destinationReady()||checkingDestination()||running()||busy()||!config()?.engineAvailable" (click)="generate()">Generate &amp; validate</button><button class="secondary" [disabled]="!destinationReady()||checkingDestination()||running()||busy()||!config()?.engineAvailable" (click)="selfTest()">Self-test</button></div>
         </div>
       </section>
     } @else {
@@ -113,12 +133,12 @@
           </div>
         }
         @case('execution'){
-          <section class="surface"><div class="execution-header"><div><h2>{{job()?.operation||'No current job'}} <span class="pill" [class.good]="job()?.state==='completed'">{{job()?.state||'Idle'}}</span></h2><p>Current local job · not a historical run log · last 250 lines</p></div><button class="danger" [disabled]="!running()||job()?.state==='cancelling'" (click)="cancel()">Cancel execution</button></div>
+          <section class="surface"><div class="execution-header"><div><h2>{{job()?.operation||'No current job'}} <span class="pill" [class.good]="job()?.state==='completed'">{{job()?.state||'Idle'}}</span></h2><p>Current local job · not a historical run log · last 250 lines</p></div><button class="danger" [disabled]="!running()||delivering()||job()?.state==='cancelling'" (click)="cancel()">Cancel execution</button></div>
           <div class="terminal" role="log" aria-live="polite">@for(line of job()?.lines??[];track line.sequence){<div [class.stderr]="line.stream==='stderr'"><span>{{line.time|date:'HH:mm:ss'}}</span>{{line.text}}</div>}@empty{<div>No execution output yet.</div>}</div>
           @if(job()?.exitCode!==null&&job()?.exitCode!==undefined){<p class="exit-code">Exit code: {{job()?.exitCode}}</p>}</section>
         }
         @case('spec'){
-          <section class="surface"><div class="execution-header"><div><h2>Playwright project source</h2><p>Read-only scenario specs · exported by the engine</p>@if(selected()?.summary.export?.output;as output){<p>Last automatic output: {{output}}</p>}</div><button class="secondary" (click)="exportSpec()" [disabled]="selected()?.summary.status!=='accepted'||running()||busy()||!config()?.engineAvailable">Export project</button></div><div class="config-body"><label>Export folder under artifacts/exports<input maxlength="64" [ngModel]="outputFolder()" (ngModelChange)="outputFolder.set($event)" [disabled]="running()"></label>@if(!validOutputFolder()){<p class="error-text">Invalid folder name.</p>}</div>
+          <section class="surface"><div class="execution-header"><div><h2>Playwright project source</h2><p>Read-only scenario specs · exported by the engine</p>@if(selected()?.summary.export?.output;as output){<p>Canonical output: {{output}}</p>}@if(selected()?.latestDelivery||selected()?.summary.delivery;as delivery){<p>Selected output: {{delivery.output||delivery.destination}} · {{delivery.status}}</p>@if(delivery.error){<p class="error-text">{{delivery.error}}</p>}}</div><button class="secondary" (click)="exportSpec()" [disabled]="selected()?.summary.status!=='accepted'||running()||busy()||checkingDestination()||!destinationReady()||!config()?.engineAvailable">Export project</button></div><div class="config-body"><ng-container *ngTemplateOutlet="outputControls"></ng-container></div>
           @if(specLoading()){<p class="empty-note">Loading source…</p>}@else if(spec()!==null){<pre class="source">{{spec()}}</pre>}@else{<div class="empty"><h3>No exported spec</h3><p>Export an accepted suite to inspect standalone test source.</p></div>}</section>
         }
       }

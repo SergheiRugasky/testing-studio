@@ -5,7 +5,8 @@ import {createFeniks} from './feniks.mjs';
 import {assess} from './browser.mjs';
 import {runWorkflow,lastMeasurement} from './workflow.mjs';
 import {REFERENCE_PLAN,REFERENCE_SUITE} from './policy.mjs';
-import {exportProject,publishProject,runProject,validateOutputFolder} from './project-export.mjs';
+import {exportProject,publishProject,publishExternalProject,runProject,validateOutputFolder} from './project-export.mjs';
+import {RUN_ID,validateDestination} from './destination.mjs';
 import {defaultArchitecture,compileArchitecture} from './architecture.mjs';
 
 const root=path.resolve(import.meta.dirname,'..');
@@ -13,6 +14,9 @@ const {values}=parseArgs({options:{
   model:{type:'string',default:process.env.FENIKS_MODEL},
   'review-model':{type:'string',default:process.env.FENIKS_REVIEW_MODEL},
   requirement:{type:'string',default:'Verify expert creation and its documented edge cases in the synthetic playground.'},
+  'run-id':{type:'string'},
+  destination:{type:'string'},
+  'approved-root':{type:'string'},
   'output-folder':{type:'string',default:'default'},
   'self-test':{type:'boolean',default:false},
   help:{type:'boolean',short:'h',default:false}
@@ -21,7 +25,9 @@ if(values.help){
   console.log('npm run ai:test -- [--self-test] [--model ID] [--review-model ID] [--requirement TEXT] [--output-folder NAME]');
   process.exit(0);
 }
-const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+const stamp=values['run-id']??new Date().toISOString().replace(/[:.]/g,'-');
+if(!RUN_ID.test(stamp))throw Error('Invalid run ID');
+if(Boolean(values.destination)!==Boolean(values['approved-root']))throw Error('Destination and approved root are required together');
 const dir=path.join(root,'artifacts','runs',stamp);
 for(const folder of [path.join(root,'artifacts'),path.join(root,'artifacts','runs')]) {
   try { await fs.mkdir(folder); } catch(error) { if(error.code!=='EEXIST')throw error; }
@@ -32,6 +38,7 @@ const save=(name,data)=>fs.writeFile(path.join(dir,name),JSON.stringify(data,nul
 let ai,summary;
 try{
   validateOutputFolder(values['output-folder']);
+  if(values.destination)await validateDestination(root,values.destination,values['approved-root'],stamp);
   if(values.requirement.length>500) throw Error('Requirement must be 500 characters or fewer');
   if(values['self-test']){
     const checks=await assess(REFERENCE_PLAN,REFERENCE_SUITE);
@@ -77,6 +84,19 @@ if(summary.status==='accepted'){
     summary.export={status:'failed',error:String(error.message)};
   }
 }
+if(values.destination){
+  summary.delivery={status:'not-run',destination:values.destination};
+  if(summary.status==='accepted'){
+    try{
+      const published=await publishExternalProject(root,stamp,summary,values.destination,values['approved-root']);
+      summary.delivery={status:'exported',destination:values.destination,output:published.dir};
+      console.log('Selected output: '+published.dir);
+    }catch(error){
+      summary.delivery={status:'failed',destination:values.destination,error:String(error.message)};
+      console.error('Selected output failed: '+error.message);
+    }
+  }
+}
 await save('summary.json',summary);
 const lines=['# AI test lab report','', 'Status: '+summary.status,
   'Model calls: '+totals.calls,
@@ -88,6 +108,7 @@ const lines=['# AI test lab report','', 'Status: '+summary.status,
   'Baseline: '+(measured?baseline.filter(x=>x.passed).length+'/'+baseline.length:'not run'),
   'Mutation score: '+(measured?mutations.filter(x=>x.killed).length+'/'+mutations.length:'not run'),
   'Exported project validation: '+(summary.projectValidation?summary.projectValidation.passed?'passed':'failed':'not run'),
+  ...(summary.delivery?['Selected output: '+summary.delivery.status,...(summary.delivery.output?[summary.delivery.output]:[]),...(summary.delivery.error?[summary.delivery.error]:[])]:[]),
   ...(summary.blocker?['Blocker: '+summary.blocker]:[]),
   ...lastIssues.map(issue=>'Last review issue: '+String(issue).replace(/[\x00-\x1f\x7f-\x9f]/g,' ')),
   '', ...mutations.map(x=>'- '+x.behaviour+': '+(x.killed?'detected':'missed')+' ('+x.id+')')];
@@ -96,4 +117,4 @@ console.log(lines.join('\n'));
 if(summary.export?.status==='exported') console.log('Playwright project: '+path.join(root,summary.export.output));
 if(summary.export?.status==='failed') console.error('Project export failed: '+summary.export.error);
 console.log('Report: '+path.join(dir,'summary.json'));
-if(summary.status!=='accepted'||summary.export?.status==='failed') process.exitCode=1;
+if(summary.status!=='accepted'||summary.export?.status==='failed'||summary.delivery?.status==='failed') process.exitCode=1;

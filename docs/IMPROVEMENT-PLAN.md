@@ -26,7 +26,9 @@ The system must be transparent: a successful run must be explainable, reproducib
 
 ## 3. Roadmap
 
-All items start as **Not started**. Versions below are proposed milestone identifiers, not commitments or released versions.
+Versions below are proposed milestone identifiers, not commitments or released versions.
+
+**Progress:** IMP-13 source baseline committed and user reports push complete (remote not independently verified); CI deferred. IMP-00 local baseline verification not yet confirmed. IMP-01 implementation is on a feature branch; Node unit and Angular checks passed in packaging, Windows native picker, .NET build, permission behavior and live export acceptance remain pending. The Windows picker and custom explorer were rejected and removed. V4 uses the browser-native picker, browser-granted directory access and the existing API path alternative. Local acceptance remains pending.
 
 | ID | Priority | Milestone | Outcome | Depends on |
 |---|---|---|---|---|
@@ -59,14 +61,14 @@ Acceptance: versions and environment recorded, reference tests pass, actual expo
 Problem: entering a simple folder name under artifacts/exports is not choosing a directory on disk.
 
 Requirements:
-- Add Browse… to New run and Export project. Open a local Windows directory selector (the desktop session must support it); provide a validated typed-path fallback. Do not send the destination to Feniks. No browser uploads of folder contents.
-- Show the full resolved destination and final run subfolder before generation/export. Remember the last successful destination per project, with an explicit Reset.
+- Add Browse… to New run and Export project. Open the browser-native directory picker in Chrome/Edge; provide a validated typed-path fallback. Do not send the destination to Feniks. No browser uploads of folder contents.
+- Show the selected directory name and run subfolder for browser selection (absolute paths are not disclosed by the browser); show the full resolved path for typed destinations. Remember the last successful destination per project, with an explicit Reset.
 - Use API-mediated, operator-approved output roots. Recommended initial root: the approved playground root. Allow explicitly approved additional local roots later/if configured. Decide whether unrestricted disk selection is wanted; default remains restricted.
 - Check canonical path/containment, junctions/symlinks/reparse points, permissions, reserved Windows names, inaccessible folders, path collisions and cancellation. Never run shell commands supplied by the UI or model.
 - Always create a timestamped run subdirectory within the selected destination. Do not overwrite edited or unrelated files. Repeated export to the same unchanged destination may be idempotent.
 - Retain the canonical run artifacts inside the engine; publish a separate copy of the validated project to the selected destination. Persist destination and status, but do not expose credentials or unrestricted filesystem browsing.
 
-Acceptance: select the approved playground root\MyTests in the actual picker, generate or export, inspect the resulting directory and rerun the standalone project. Cancellation produces no export. Reject traversal, unauthorized destinations, symlinks/junctions and unsafe overwrites. Test Windows picker behavior explicitly.
+Acceptance: select the approved playground root\MyTests in the actual picker, generate or export, inspect the resulting directory and rerun the standalone project. Cancellation produces no export. Reject traversal, unauthorized destinations, symlinks/junctions and unsafe overwrites. Test browser picker and actual export explicitly.
 
 ### IMP-02 — Agent debugger and trace capture
 

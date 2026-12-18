@@ -161,3 +161,63 @@ test('replay invokes Playwright CLI with headed option, slow motion and preserve
   assert.equal(exportOnly.status,0,exportOnly.stderr);
   assert(!exportOnly.stdout.includes('"slow"'));
 });
+
+test('external export uses existing approved directory and never overwrites',async t=>{
+  const root=await temporary(t);
+  const engine=path.join(root,'engine');
+  const target=path.join(root,'my tests');
+  await fs.mkdir(engine);
+  await fs.mkdir(target);
+  const id='2025-01-01T00-00-00-001Z';
+  const {publishExternalProject}=await import('../../src/project-export.mjs');
+  const result=await publishExternalProject(engine,id,accepted(),target,root);
+  assert.equal(result.dir,path.join(target,id));
+  const spec=path.join(result.dir,'tests','T01.spec.ts');
+  await fs.appendFile(spec,'// user edit');
+  await assert.rejects(publishExternalProject(engine,id,accepted(),target,root),/already exists/);
+  assert.match(await fs.readFile(spec,'utf8'),/user edit/);
+  assert.equal((await fs.readdir(engine)).length,0);
+});
+
+test('external export rejects unapproved paths, traversal, protected engine and junctions',async t=>{
+  const base=await temporary(t);
+  const root=path.join(base,'approved');
+  const sibling=path.join(base,'approved-other');
+  const engine=path.join(root,'engine');
+  const target=path.join(root,'target');
+  await Promise.all([fs.mkdir(engine,{recursive:true}),fs.mkdir(target,{recursive:true}),fs.mkdir(sibling)]);
+  const {validateDestination}=await import('../../src/destination.mjs');
+  const id='2025-01-01T00-00-00-002Z';
+  await assert.rejects(validateDestination(engine,sibling,root,id),/outside/);
+  await assert.rejects(validateDestination(engine,engine,root,id),/protected/);
+  await assert.rejects(validateDestination(engine,target+path.sep+'..',root,id),/Unsafe/);
+  await assert.rejects(validateDestination(engine,target,root,'../bad'),/Invalid run ID/);
+  await assert.rejects(validateDestination(engine,path.join(root,'missing'),root,id));
+  const link=path.join(root,'linked');
+  await fs.symlink(sibling,link,process.platform==='win32'?'junction':'dir');
+  await assert.rejects(validateDestination(engine,link,root,id),/links|aliases/);
+  await fs.writeFile(path.join(target,id),'unrelated');
+  await assert.rejects(validateDestination(engine,target,root,id),/already exists/);
+});
+
+test('manual external export records success and failure without modifying summary',async t=>{
+  const root=await temporary(t);
+  const engine=path.join(root,'engine');
+  const target=path.join(root,'output');
+  await fs.mkdir(target);
+  await fs.mkdir(engine);
+  await fs.cp(new URL('../../src/',import.meta.url),path.join(engine,'src'),{recursive:true});
+  await fs.cp(new URL('../../fixtures/',import.meta.url),path.join(engine,'fixtures'),{recursive:true});
+  const id='2025-01-01T00-00-00-003Z';
+  const dir=await writeRun(engine,id,accepted());
+  const original=await fs.readFile(path.join(dir,'summary.json'),'utf8');
+  const args=[path.join(engine,'src','replay.mjs'),'--export-only','--run',id,'--destination',target,'--approved-root',root];
+  const success=spawnSync(process.execPath,args,{cwd:engine,encoding:'utf8'});
+  assert.equal(success.status,0,success.stderr);
+  const failed=spawnSync(process.execPath,args,{cwd:engine,encoding:'utf8'});
+  assert.equal(failed.status,1,failed.stderr);
+  assert.match(failed.stderr,/already exists/);
+  const receipts=await Promise.all((await fs.readdir(dir)).filter(n=>n.startsWith('delivery-')).map(async n=>JSON.parse(await fs.readFile(path.join(dir,n),'utf8'))));
+  assert.deepEqual(receipts.map(r=>r.status).sort(),['exported','failed']);
+  assert.equal(await fs.readFile(path.join(dir,'summary.json'),'utf8'),original);
+});

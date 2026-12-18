@@ -25,6 +25,12 @@ public static partial class CommandPolicy
 
     public static string[] BuildArguments(CommandRequest request, EngineOptions options)
     {
+        if (request.Destination is not null && (request.OutputFolder is not null || request.Operation is not ("generate" or "self-test" or "export")))
+            throw new ArgumentException("Destination is only valid for generation, self-test and export.");
+        if (request.PlannedRunId is not null && (request.Operation is not ("generate" or "self-test") || !IsRunId(request.PlannedRunId)))
+            throw new ArgumentException("Invalid planned run ID.");
+        if (request.Destination is not null && request.Operation != "export" && request.PlannedRunId is null)
+            throw new ArgumentException("A planned run ID is required for a destination.");
         switch (request.Operation)
         {
             case "generate":
@@ -40,6 +46,7 @@ public static partial class CommandPolicy
                 if (!string.IsNullOrWhiteSpace(request.Requirement))
                     generate.AddRange(["--requirement", request.Requirement]);
                 AddOutputFolder(generate, request.OutputFolder);
+                if (request.PlannedRunId is not null) generate.AddRange(["--run-id", request.PlannedRunId]);
                 return [.. generate];
 
             case "self-test":
@@ -49,6 +56,7 @@ public static partial class CommandPolicy
                     throw new ArgumentException("Self-test does not take additional parameters.");
                 var selfTest = new List<string> { "src/cli.mjs", "--self-test" };
                 AddOutputFolder(selfTest, request.OutputFolder);
+                if (request.PlannedRunId is not null) selfTest.AddRange(["--run-id", request.PlannedRunId]);
                 return [.. selfTest];
 
             case "replay":

@@ -6,10 +6,10 @@ using TestingStudio.Application;
 
 namespace TestingStudio.Infrastructure;
 
-public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, IJobUpdates updates, ILogger<JobRunner> logger)
+public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, OutputDirectories directories, IJobUpdates updates, ILogger<JobRunner> logger)
     : BackgroundService
 {
-    private sealed class Job(string operation, string[] arguments)
+    private sealed class Job(string operation, string[] arguments, string? destination, string? outputPath)
     {
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public string Operation { get; } = operation;
@@ -22,7 +22,7 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, IJ
         public long Sequence { get; set; }
         public Queue<LogLine> Lines { get; } = new();
         public CancellationTokenSource Cancellation { get; } = new();
-        public JobSnapshot Snapshot() => new(Id, Operation, State, Started, Finished, ExitCode, Revision, Lines.ToArray());
+        public JobSnapshot Snapshot() => new(Id, Operation, State, Started, Finished, ExitCode, Revision, Lines.ToArray(), destination, outputPath);
     }
 
     private readonly object gate = new();
@@ -34,6 +34,15 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, IJ
     {
         if (!artifacts.EngineAvailable) throw new InvalidOperationException("Engine directory is not available.");
         var args = CommandPolicy.BuildArguments(request, options);
+        string? destination = null;
+        string? outputPath = null;
+        if (request.Destination is not null)
+        {
+            var validated = directories.Validate(request.Destination, request.Operation == "export" ? request.RunId! : request.PlannedRunId!);
+            destination = validated.Directory;
+            outputPath = validated.Output;
+            args = [.. args, "--destination", destination, "--approved-root", validated.Root];
+        }
         if (request.Operation is "replay" or "export")
         {
             var detail = await artifacts.ReadAsync(request.RunId!, cancellationToken);
@@ -48,7 +57,7 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, IJ
                 throw new InvalidOperationException("Previous process termination was not verified. Inspect processes and restart Studio.");
             if (current is { State: "queued" or "running" or "cancelling" })
                 throw new InvalidOperationException("A job is already active.");
-            var job = new Job(request.Operation, args);
+            var job = new Job(request.Operation, args, destination, outputPath);
             if (!queue.Writer.TryWrite(job))
             {
                 job.Cancellation.Dispose();

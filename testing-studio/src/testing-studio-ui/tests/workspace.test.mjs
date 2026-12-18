@@ -44,3 +44,45 @@ test('architecture and failed exported project are visible in modern runs',()=>{
   assert.equal(result[4].status,'Failed');
   assert.equal(result[4].good,false);
 });
+
+import {deliverProject} from '../src/app/core/project-delivery.ts';
+
+function memoryFolder() {
+  const folders=new Map(), files=new Map();
+  return {
+    folders,files,
+    async getDirectoryHandle(name, options) {
+      if(files.has(name))throw new DOMException('File exists','TypeMismatchError');
+      if(!folders.has(name)){
+        if(!options?.create)throw new DOMException('Missing','NotFoundError');
+        folders.set(name,memoryFolder());
+      }
+      return folders.get(name);
+    },
+    async getFileHandle(name, options) {
+      if(folders.has(name))throw new DOMException('Folder exists','TypeMismatchError');
+      if(!files.has(name)){
+        if(!options?.create)throw new DOMException('Missing','NotFoundError');
+        files.set(name,'');
+      }
+      return {async createWritable(){return {
+        async write(content){files.set(name,content);},async close(){},async abort(){}
+      };}};
+    }
+  };
+}
+test('browser delivery writes exact project files under new timestamp directory',async()=>{
+  const folder=memoryFolder(), id='2025-01-01T00-00-00-000Z';
+  await deliverProject(folder,id,{'package.json':'{}','tests/T01.spec.ts':'// test'});
+  const output=folder.folders.get(id);
+  assert.equal(output.files.get('package.json'),'{}');
+  assert.equal(output.folders.get('tests').files.get('T01.spec.ts'),'// test');
+  await assert.rejects(deliverProject(folder,id,{'package.json':'changed'}),/already exists/);
+  assert.equal(output.files.get('package.json'),'{}');
+});
+test('browser delivery rejects traversal before creating a directory',async()=>{
+  const folder=memoryFolder(), id='2025-01-01T00-00-00-000Z';
+  await assert.rejects(deliverProject(folder,id,{'../outside':'bad'}),/Invalid project/);
+  await assert.rejects(deliverProject(folder,'../outside',{'package.json':'{}'}),/Invalid run ID/);
+  assert.equal(folder.folders.size,0);
+});

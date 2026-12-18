@@ -74,3 +74,36 @@ loopback or run it against real systems without suitable isolation and approval.
 Keep local run artifacts in the engine's ignored artifacts directory. Work on
 feature branches by roadmap item. CI is a follow-up milestone, not installed yet.
 Review staged changes before every push; Git ignore rules are not a secret scanner.
+
+## IMP-01: choosing a test output directory
+
+Before starting Studio, configure the local approved output root (optional;
+the default root is the engine's parent directory). For example:
+
+```powershell
+$env:TestingStudio__OutputRoots__0 = 'C:\Devel\Playground'
+New-Item -ItemType Directory -Force 'C:\Devel\Playground\MyTests' | Out-Null
+```
+
+With additional explicitly approved roots, set `TestingStudio__OutputRoots__1`
+and so on. Setting this list replaces the default. Do not select a whole disk
+or real source repository as an output root. Create a dedicated test folder.
+In Chrome or Edge, click Browse… in New run or Playwright source. The browser
+opens its native directory picker and grants a directory handle, not an absolute
+filesystem path. Select a folder and confirm write permission. Studio shows the
+folder name and timestamp subdirectory; after successful engine validation it
+copies the approved generated project through the browser handle. Keep the tab
+open until export completes. The browser remembers its picker location, but a
+new page session requires selecting the folder again.
+
+Alternatively type an absolute directory and click Check path to use the
+existing API-approved-root exporter. Reset uses the internal export directory.
+A selected destination is never merged with an existing run directory. Browser
+selection relies on user-granted permission instead of API path allowlisting,
+since browsers do not disclose the absolute path.
+The engine retains canonical data and validation in its own artifacts.
+A failed external copy does not invalidate already accepted tests; a partial
+new external directory may remain and is never automatically deleted or reused.
+Do not modify/relink destinations while jobs are active. This is a local trusted
+operator tool, not a race-proof filesystem sandbox. Mapped network drives,
+UNC paths, junctions and links are not supported through Studio.

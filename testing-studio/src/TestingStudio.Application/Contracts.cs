@@ -4,7 +4,8 @@ namespace TestingStudio.Application;
 
 public sealed record EngineOptions(
     string Root,
-    IReadOnlyList<string> Models);
+    IReadOnlyList<string> Models,
+    IReadOnlyList<string>? OutputRoots = null);
 
 public sealed record CommandRequest(
     string Operation,
@@ -14,7 +15,9 @@ public sealed record CommandRequest(
     string? RunId = null,
     bool Headed = false,
     int? SlowMo = null,
-    string? OutputFolder = null);
+    string? OutputFolder = null,
+    string? Destination = null,
+    string? PlannedRunId = null);
 
 public sealed record RunOverview(
     string Id,
@@ -30,7 +33,7 @@ public sealed record RunOverview(
     int MutationsTotal,
     bool HasSpec);
 
-public sealed record RunDetail(string Id, JsonElement Summary, bool HasSpec);
+public sealed record RunDetail(string Id, JsonElement Summary, bool HasSpec, JsonElement? LatestDelivery = null);
 public sealed record LogLine(long Sequence, DateTimeOffset Time, string Stream, string Text);
 public sealed record JobSnapshot(
     string Id,
@@ -40,7 +43,9 @@ public sealed record JobSnapshot(
     DateTimeOffset? Finished,
     int? ExitCode,
     long Revision,
-    IReadOnlyList<LogLine> Lines);
+    IReadOnlyList<LogLine> Lines,
+    string? Destination = null,
+    string? OutputPath = null);
 
 public interface IJobUpdates
 {
