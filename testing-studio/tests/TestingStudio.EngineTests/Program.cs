@@ -23,6 +23,27 @@ try
     Reject(() => CommandPolicy.BuildArguments(new("export", RunId: "2025-01-01T00-00-00-000Z", OutputFolder: "C:\\temp"), options));
     Reject(() => CommandPolicy.BuildArguments(new("replay", RunId: "2025-01-01T00-00-00-000Z", OutputFolder: "team-tests"), options));
 
+    const string planned = "2025-01-01T00-00-00-001Z";
+    Check(CommandPolicy.BuildArguments(new("self-test", PlannedRunId: planned), options)
+        .SequenceEqual(["src/cli.mjs", "--self-test", "--run-id", planned]), "Planned run arguments");
+    Reject(() => CommandPolicy.BuildArguments(new("generate", Destination: root), options));
+    Reject(() => CommandPolicy.BuildArguments(new("replay", RunId: planned, Destination: root), options));
+    Reject(() => CommandPolicy.BuildArguments(new("self-test", Destination: root, PlannedRunId: "../test"), options));
+    var engine = Directory.CreateDirectory(Path.Combine(root, "engine")).FullName;
+    var allowed = Directory.CreateDirectory(Path.Combine(root, "allowed")).FullName;
+    var child = Directory.CreateDirectory(Path.Combine(allowed, "my tests")).FullName;
+    var outside = Directory.CreateDirectory(Path.Combine(root, "allowed-other")).FullName;
+    var policy = new OutputDirectories(new EngineOptions(engine, [], [allowed]));
+    var selection = policy.Validate(child, planned);
+    Check(selection.Output == Path.Combine(child, planned), "Resolved output path");
+    Reject(() => policy.Validate(outside, planned));
+    Reject(() => policy.Validate(child + Path.DirectorySeparatorChar + "..", planned));
+    Reject(() => policy.Validate("relative", planned));
+    Directory.CreateDirectory(Path.Combine(child, planned));
+    Reject(() => policy.Validate(child, planned));
+    var protectedPolicy = new OutputDirectories(new EngineOptions(engine, [], [root]));
+    Reject(() => protectedPolicy.Validate(engine, planned));
+
     var store = new ArtifactStore(options);
     Check((await store.ListAsync(default)).Count == 0, "Empty history");
     var id = "2025-01-01T00-00-00-000Z";
@@ -30,6 +51,10 @@ try
     Directory.CreateDirectory(dir);
     await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"),
         """{"status":"accepted","totals":{"calls":4,"elapsedMs":112000,"total":11375},"checks":{"baseline":[{"passed":true}],"mutations":[{"killed":true}]}}""");
+    await File.WriteAllTextAsync(Path.Combine(dir, "delivery-1-test.json"),
+        """{"status":"exported","destination":"synthetic"}""");
+    var detail = await store.ReadAsync(id, default);
+    Check(detail?.LatestDelivery?.GetProperty("status").GetString() == "exported", "Delivery history");
     var list = await store.ListAsync(default);
     Check(list.Count == 1 && list[0].BaselinePassed == 1 && list[0].Tokens == 11375, "Run overview");
     Check(await store.ReadSpecAsync(id, default) is null, "Missing spec");
@@ -43,6 +68,22 @@ try
     await File.WriteAllTextAsync(Path.Combine(projectTests, "not-a-case.spec.ts"), "// unrelated");
     var spec = await store.ReadSpecAsync(id, default);
     Check(spec is not null && spec.Contains("// first") && spec.Contains("// second") && !spec.Contains("// unrelated"), "Organized source retrieval");
+    await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"),
+        """{"status":"accepted","plan":{"cases":[{"id":"T01"}]}}""");
+    var projectRoot = Path.Combine(dir, "playwright-project");
+    var expectedFiles = new[] { "package.json", "playwright.config.ts", "README.md", "manifest.json",
+        "fixtures/expert-register.html", "fixtures/expert-register.fixture.ts", "pages/expert-register.page.ts",
+        "steps/expert.steps.ts", "assertions/expert.assertions.ts", "tests/T01.spec.ts", "test-data/T01.json" };
+    foreach (var name in expectedFiles)
+    {
+        var file = Path.Combine(projectRoot, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, name);
+    }
+    await File.WriteAllTextAsync(Path.Combine(projectRoot, "unrelated.txt"), "not exported");
+    var files = await store.ReadProjectAsync(id, default);
+    Check(files is not null && files.Count == expectedFiles.Length && !files.ContainsKey("unrelated.txt") &&
+        files["tests/T01.spec.ts"] == "tests/T01.spec.ts", "Browser project delivery allowlist");
     Console.WriteLine("PASS: command-policy and filesystem checks.");
 }
 finally { Directory.Delete(root, true); }

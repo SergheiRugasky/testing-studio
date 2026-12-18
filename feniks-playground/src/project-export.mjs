@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {validateDestination} from './destination.mjs';
 import {FIXTURE} from './policy.mjs';
 import {verifyAcceptedRun} from './export.mjs';
 import {compileArchitecture,defaultArchitecture} from './architecture.mjs';
@@ -150,6 +151,24 @@ export async function publishProject(root,runId,summary,folder='default') {
   let dir=root;
   for(const segment of ['artifacts','exports',folder]){dir=path.join(dir,segment);await ensureDirectory(dir);}
   return writeProject(path.join(dir,runId),renderProject(plan,suite,summary.architecture));
+}
+
+// External destinations are always new; even an unchanged existing project is
+// never merged or replaced. The canonical project stays in the run directory.
+export async function publishExternalProject(root,runId,summary,destination,approvedRoot) {
+  const {plan,suite}=verifyAcceptedRun(summary);
+  const files=renderProject(plan,suite,summary.architecture);
+  const dir=await validateDestination(root,destination,approvedRoot,runId);
+  await fs.mkdir(dir); // exclusive: an existing file/directory/link fails
+  for(const [name,content] of files) {
+    let parent=dir;
+    for(const segment of name.split('/').slice(0,-1)){
+      parent=path.join(parent,segment);
+      await ensureDirectory(parent);
+    }
+    await fs.writeFile(path.join(dir,...name.split('/')),content,{flag:'wx'});
+  }
+  return {dir,config:path.join(dir,'playwright.config.ts')};
 }
 
 export async function runProject(root,output,{headed=false,slowMo=0}={}) {

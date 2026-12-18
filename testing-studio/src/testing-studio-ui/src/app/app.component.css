@@ -152,3 +152,8 @@ label textarea { resize:vertical;font-size:14px; }
   .test-row { grid-template-columns:32px minmax(0,1fr) auto;gap:5px;padding:9px; }
   .mutation-table th,.mutation-table td { padding:8px; }
 }
+
+.destination-control { display:flex;flex-direction:column;gap:8px;min-width:0; }
+.destination-control p { margin:0;overflow-wrap:anywhere; }
+.resolved-output { font-family:monospace;font-size:12px;background:#eef3fa;padding:10px;border-radius:6px; }
+.destination-control small { overflow-wrap:anywhere;color:#53657d; }

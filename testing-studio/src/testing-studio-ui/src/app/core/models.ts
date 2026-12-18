@@ -2,6 +2,7 @@ export interface EngineConfig {
   enginePath: string;
   models: string[];
   engineAvailable: boolean;
+  outputRoots: string[];
 }
 
 export interface RunOverview {
@@ -55,18 +56,20 @@ export interface RunSummary {
   suiteAttempts?: Attempt[];
   totals?: {calls: number; elapsedMs: number; total: number; input: number; output: number; reasoning: number};
   usage?: Array<{role: string; model: string; elapsedMs: number; exitCode?: number}>;
+  delivery?: {status: string; destination: string; output?: string; error?: string};
   export?: {status: string; spec?: string; project?: string; output?: string; error?: string};
 }
-export interface RunDetail { id: string; summary: RunSummary; hasSpec: boolean; }
+export interface RunDetail { id: string; summary: RunSummary; hasSpec: boolean; latestDelivery?: RunSummary['delivery']; }
 export interface LogLine { sequence: number; time: string; stream: string; text: string; }
 export interface JobSnapshot {
   id: string; operation: string; state: string; started: string; finished: string | null;
   exitCode: number | null; revision: number; lines: LogLine[];
+  destination?: string | null; outputPath?: string | null;
 }
 export interface CommandRequest {
   operation: 'generate' | 'self-test' | 'replay' | 'export';
   model?: string; reviewModel?: string; requirement?: string;
-  runId?: string; headed?: boolean; slowMo?: number; outputFolder?: string;
+  runId?: string; headed?: boolean; slowMo?: number; outputFolder?: string; destination?: string; plannedRunId?: string;
 }
 export function activeJob(job: JobSnapshot | null): boolean {
   return !!job && ['queued','running','cancelling'].includes(job.state);

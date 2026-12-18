@@ -8,9 +8,11 @@ builder.WebHost.UseUrls("http://127.0.0.1:5187");
 var enginePath = builder.Configuration["TestingStudio:EnginePath"] ?? "../../../feniks-playground";
 var engine = new EngineOptions(
     Path.GetFullPath(enginePath, builder.Environment.ContentRootPath),
-    builder.Configuration.GetSection("TestingStudio:Models").Get<string[]>() ?? []);
+    builder.Configuration.GetSection("TestingStudio:Models").Get<string[]>() ?? [],
+    builder.Configuration.GetSection("TestingStudio:OutputRoots").Get<string[]>());
 builder.Services.AddSingleton(engine);
 builder.Services.AddSingleton<ArtifactStore>();
+builder.Services.AddSingleton<OutputDirectories>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IJobUpdates, HubJobUpdates>();
 builder.Services.AddSingleton<JobRunner>();
@@ -55,8 +57,19 @@ app.Use(async (context, next) =>
 
 var api = app.MapGroup("/api");
 api.MapGet("/health", (ArtifactStore store) => Results.Ok(new { engineAvailable = store.EngineAvailable }));
-api.MapGet("/config", (EngineOptions options, ArtifactStore store) =>
-    Results.Ok(new { enginePath = options.Root, models = options.Models, engineAvailable = store.EngineAvailable }));
+api.MapGet("/config", (EngineOptions options, ArtifactStore store, OutputDirectories directories) =>
+    Results.Ok(new { enginePath = options.Root, models = options.Models, engineAvailable = store.EngineAvailable,
+        outputRoots = directories.Roots }));
+api.MapPost("/output/validate", (OutputSelection selection, OutputDirectories directories) =>
+{
+    try
+    {
+        var result = directories.Validate(selection.Destination, selection.RunId);
+        return Results.Ok(new { directory = result.Directory, output = result.Output });
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+    { return Results.BadRequest(new { message = "Destination unavailable: " + ex.Message }); }
+});
 api.MapGet("/runs", async (ArtifactStore store, CancellationToken token) =>
     Results.Ok(await store.ListAsync(token)));
 api.MapGet("/runs/{id}", async (string id, ArtifactStore store, CancellationToken token) =>
@@ -85,6 +98,19 @@ api.MapGet("/runs/{id}/spec", async (string id, ArtifactStore store, Cancellatio
         return Results.Conflict(new { message = "Export is unavailable." });
     }
 });
+api.MapGet("/runs/{id}/project", async (string id, ArtifactStore store, CancellationToken token) =>
+{
+    if (!CommandPolicy.IsRunId(id)) return Results.BadRequest(new { message = "Invalid run ID." });
+    try
+    {
+        var files = await store.ReadProjectAsync(id, token);
+        return files is null ? Results.NotFound(new { message = "Accepted project is unavailable." }) : Results.Ok(files);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+    {
+        return Results.Conflict(new { message = "Validated project files are unavailable or incomplete." });
+    }
+});
 api.MapGet("/jobs/current", (JobRunner jobs) => Results.Ok(jobs.Current));
 api.MapPost("/jobs", async (CommandRequest command, JobRunner jobs, CancellationToken token) =>
 {
@@ -110,3 +136,5 @@ else
     app.MapGet("/", () => Results.Text("Build the Angular application with npm run build, then restart the API."));
 }
 app.Run();
+
+internal sealed record OutputSelection(string Destination, string RunId);

@@ -169,3 +169,14 @@ decisions are still needed for new requirements and real application defects.
 20 engine unit tests passed and Playwright discovered seven reference specs in seven
 files. Actual browser execution was blocked in the packaging environment by a
 missing Chromium executable. Live Feniks execution requires an authorized CLI.
+
+## External exports (IMP-01)
+
+The Studio API can supply a prevalidated absolute destination and approved
+root to the controlled exporter. Both are required together. The engine
+validates containment, directory identity, collision and writability again
+before publication. The destination is never included in the agent prompts.
+External publication creates a new run directory exclusively, without
+merging or overwriting prior files. Direct CLI named-folder export remains
+unchanged. Studio-generated run IDs can be specified with --run-id; IDs must
+match the timestamp pattern, and an existing canonical run is rejected.

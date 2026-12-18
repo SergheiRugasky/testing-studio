@@ -16,6 +16,12 @@ export class StudioApi {
   start(command: CommandRequest): Promise<JobSnapshot> {
     return firstValueFrom(this.http.post<JobSnapshot>('/api/jobs',command,{headers:this.headers}));
   }
+  project(id: string): Promise<Record<string, string>> {
+    return firstValueFrom(this.http.get<Record<string,string>>('/api/runs/'+encodeURIComponent(id)+'/project'));
+  }
+  validateDestination(destination: string, runId: string): Promise<{directory: string; output: string}> {
+    return firstValueFrom(this.http.post<{directory: string; output: string}>('/api/output/validate',{destination,runId},{headers:this.headers}));
+  }
   cancel(id: string): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/jobs/'+encodeURIComponent(id)+'/cancel',null,{headers:this.headers}));
   }
