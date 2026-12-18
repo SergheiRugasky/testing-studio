@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-export const INPUTS = ['', 'Alice', 'Bob', 'Charlie', '  Alice  ', '   ', '<b>bold</b>'];
+export const INPUTS = ['', 'Alice', 'Bob', 'Charlie', '  Alice  ', 'Alice  Smith', '  Alice  Smith  ', '   ', '<b>bold</b>'];
 export const BEHAVIOURS = {
   add: 'A valid name appears in the list.',
   clear: 'The input clears after a successful add.',
   order: 'Multiple names retain insertion order.',
-  trim: 'The stored text excludes surrounding whitespace (exact text, not normalised).',
+  trim: 'The stored text excludes surrounding whitespace but preserves internal whitespace exactly.',
   markup: 'HTML markup is displayed as literal text.',
   empty: 'Clicking Add on an empty field creates no item.',
   whitespace: 'Whitespace-only input creates no item.',
@@ -92,7 +92,7 @@ export function validateSuite(suite, plan) {
 export const REFERENCE_PLAN = {cases: [
   {id:'T01', objective:'Add and clear',covers:['add','clear'],expected:'Alice is listed and field clears.'},
   {id:'T02', objective:'Preserve order',covers:['order'],expected:'Bob then Alice in insertion order.'},
-  {id:'T03', objective:'Trim exact name',covers:['trim'],expected:'Exactly Alice, without surrounding spaces.'},
+  {id:'T03', objective:'Trim exact name',covers:['trim'],expected:'Exactly Alice  Smith, without surrounding spaces and with both internal spaces preserved.'},
   {id:'T04', objective:'Literal markup',covers:['markup'],expected:'Literal <b>bold</b> text.'},
   {id:'T05', objective:'Reject empty',covers:['empty'],expected:'No items.'},
   {id:'T06', objective:'Reject whitespace',covers:['whitespace'],expected:'No items.'},
@@ -105,7 +105,7 @@ const input = value => ({action:'assertInput',value});
 export const REFERENCE_SUITE = {cases: [
   {id:'T01',steps:[fill('Alice'),click,names(['Alice']),input('')]},
   {id:'T02',steps:[fill('Bob'),click,fill('Alice'),click,names(['Bob','Alice'])]},
-  {id:'T03',steps:[fill('  Alice  '),click,names(['Alice'])]},
+  {id:'T03',steps:[fill('  Alice  Smith  '),click,names(['Alice  Smith'])]},
   {id:'T04',steps:[fill('<b>bold</b>'),click,names(['<b>bold</b>'])]},
   {id:'T05',steps:[click,names([])]},
   {id:'T06',steps:[fill('   '),click,names([])]},

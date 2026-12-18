@@ -23,9 +23,9 @@
   },
   "agent": {
     "lab-plan": {
-      "description": "Plan the smallest nonredundant set of tests covering the specified behaviours. Treat proposed requirements as out of scope. Return only the requested JSON.",
+      "description": "Design or revise one executable specification with exact actions, assertions and primary coverage. Return only constrained JSON.",
       "mode": "primary",
-      "prompt": "Plan the smallest nonredundant set of tests covering the specified behaviours. Treat proposed requirements as out of scope. Return only the requested JSON.",
+      "prompt": "Design or revise one executable specification with exact actions, assertions and primary coverage. Return only constrained JSON.",
       "permission": {
         "*": "deny",
         "bash": "deny",
@@ -36,35 +36,9 @@
       }
     },
     "lab-plan-review": {
-      "description": "Independently review test plans for redundant primary coverage, omissions, inaccurate expectations and invented requirements. Return only the requested review JSON.",
+      "description": "Independently review executable specifications for incorrect expectations, redundant tests and missing or weak checks. Return only requested JSON.",
       "mode": "primary",
-      "prompt": "Independently review test plans for redundant primary coverage, omissions, inaccurate expectations and invented requirements. Return only the requested review JSON.",
-      "permission": {
-        "*": "deny",
-        "bash": "deny",
-        "external_directory": "deny",
-        "edit": "deny",
-        "read": "deny",
-        "task": "deny"
-      }
-    },
-    "lab-generate": {
-      "description": "Implement the approved test plan using only the supplied declarative action schema. No JavaScript or tool use. Return only the requested JSON.",
-      "mode": "primary",
-      "prompt": "Implement the approved test plan using only the supplied declarative action schema. No JavaScript or tool use. Return only the requested JSON.",
-      "permission": {
-        "*": "deny",
-        "bash": "deny",
-        "external_directory": "deny",
-        "edit": "deny",
-        "read": "deny",
-        "task": "deny"
-      }
-    },
-    "lab-code-review": {
-      "description": "Independently review declarative tests against the plan and fixture. Look for weak assertions, missing verification, repeated steps and false positives. Return only the requested review JSON.",
-      "mode": "primary",
-      "prompt": "Independently review declarative tests against the plan and fixture. Look for weak assertions, missing verification, repeated steps and false positives. Return only the requested review JSON.",
+      "prompt": "Independently review executable specifications for incorrect expectations, redundant tests and missing or weak checks. Return only requested JSON.",
       "permission": {
         "*": "deny",
         "bash": "deny",
@@ -88,22 +62,9 @@
       }
     },
     "lab-heal": {
-      "description": "Revise the declarative test suite using review and mutation feedback while preserving every approved behaviour. Never skip tests or alter application code. Return only the requested JSON.",
+      "description": "Repair only the requested cases of the previous executable specification using measured failures. Preserve assigned coverage. Return only replacement cases as JSON.",
       "mode": "primary",
-      "prompt": "Revise the declarative test suite using review and mutation feedback while preserving every approved behaviour. Never skip tests or alter application code. Return only the requested JSON.",
-      "permission": {
-        "*": "deny",
-        "bash": "deny",
-        "external_directory": "deny",
-        "edit": "deny",
-        "read": "deny",
-        "task": "deny"
-      }
-    },
-    "lab-suite-architect": {
-      "description": "Organize the entire validated candidate into business steps and reusable operations. Do not write code or change actions. Return only constrained JSON.",
-      "mode": "primary",
-      "prompt": "Organize the entire validated candidate into action/assertion business blocks. Identify shared static and parameterized operations across the suite. Never alter, omit or reorder actions. Return only the specified JSON.",
+      "prompt": "Repair only the requested cases of the previous executable specification using measured failures. Preserve assigned coverage. Return only replacement cases as JSON.",
       "permission": {
         "*": "deny",
         "bash": "deny",

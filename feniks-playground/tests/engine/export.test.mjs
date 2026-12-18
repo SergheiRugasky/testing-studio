@@ -45,7 +45,8 @@ test('organized export emits one data file and spec per scenario',()=>{
   assert.match(files.get('assertions/expert.assertions.ts'),/allTextContents\(\)\)\.toEqual\(expected\)/);
   assert.match(files.get('assertions/expert.assertions.ts'),/inputValue\(\)\)\.toBe\(expected\)/);
   assert.match(files.get('fixtures/expert-register.fixture.ts'),/route\.abort/);
-  assert(Object.values(JSON.parse(files.get('test-data/T03.json'))).includes('  Alice  '));
+  assert(Object.values(JSON.parse(files.get('test-data/T03.json'))).includes('  Alice  Smith  '));
+  assert(Object.values(JSON.parse(files.get('test-data/T03.json'))).some(v=>Array.isArray(v)&&v.includes('Alice  Smith')));
   assert(Object.values(JSON.parse(files.get('test-data/T04.json'))).includes('<b>bold</b>'));
   assert(files.has('workflows/expert.workflow.ts'));
   assert(files.has('steps/expert.steps.ts'));

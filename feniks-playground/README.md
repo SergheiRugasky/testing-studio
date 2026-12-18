@@ -27,7 +27,7 @@ not change global OpenCode settings.
       README.md
       AGENTS.md                   # persistent development and safety rules
       package.json                # npm commands and dependencies
-      opencode.json               # seven project agents; tool permissions
+      opencode.json               # four project agents; tool permissions
       playwright.config.mjs       # browser smoke-test configuration
       fixtures/
         expert-register.html      # one local synthetic application
@@ -73,20 +73,29 @@ for our fixed synthetic fixture, not support for arbitrary application tests.
 ## Execution
 
 1. Check the effective Feniks agent permissions and stop on unexpected permissions.
-2. Plan 4–8 independent cases covering the eight required behaviours exactly once
-   as primary coverage. Review independently; retry at most three times.
-3. Generate declarative test actions. The Suite Architect groups the actual
-   candidate into business blocks, and the engine compiles repeated operations.
-   Review both the assertions and the architecture independently.
-4. Execute the candidate against the correct fixture, then eight deliberately
-   defective variants. Each mapped test must detect its own defect through
-   an actual assertion failure.
-5. Analyse baseline failures. For application defects, unclear diagnoses or
-   infrastructure errors, stop. For a test defect or review rejection, revise
-   using the Healer; maximum three suite attempts.
-6. Accept only if the independent review approves, all baseline tests pass and
-   all eight required mutations are detected. Then the actual exported project
-   must pass Playwright execution before publishing the chosen output folder.
+2. The Planner returns one executable specification: 4–8 independent cases,
+   each with primary coverage, exact actions and expected results.
+3. The engine validates the specification and derives the display plan, test
+   definitions and reusable business blocks. No separate Generator or Architect
+   model call is needed.
+4. Execute the candidate against the correct fixture and all eight mutations.
+   Each assigned case must detect its own defect through an assertion failure.
+5. For a missed mutation or diagnosed test defect, the Healer receives the
+   previous specification and measured evidence, returns only affected cases,
+   and cannot change their primary coverage or any other case. Application
+   defects, uncertain diagnoses and infrastructure errors stop the run.
+6. Once all objective checks pass, independently review the executable
+   specification. Local review issues repair only the named cases; suite-wide
+   issues can revise the complete specification. The reviewer receives the same
+   permitted actions and input values; unrepresentable coverage stops for a
+   contract change instead of repeating an impossible repair. At most three candidate
+   attempts are allowed in total. The accepted project must pass exported
+   Playwright execution before publication.
+
+A successful first attempt requires two model calls (Planner and Reviewer).
+The canonical specification is saved as specification.json on acceptance;
+plan.json, suite.json and architecture.json remain compatible with existing
+reporting and export.
 
 The terminal identifies the current stage and prints a heartbeat during Feniks
 calls (timeout: five minutes each). Candidate review issues and measured mutation
@@ -106,11 +115,10 @@ include only the necessary fixture, page object, common step, workflow and
 assertion files, a Playwright config, package.json, README and manifest.json.
 Generic utilities are not generated unless required by a supported adapter.
 
-The architect receives the actual candidate and returns one-based inclusive
-business-block boundaries and titles. Every original action must appear in
-order exactly once; each block ends in assertions. The trusted compiler maps
-repeated fill/click pairs into parameterized operations and add-multiple
-workflows. It never interprets arbitrary model code, paths or selectors.
+The engine derives business-block boundaries from consecutive actions followed
+by assertions. Every original action appears in order exactly once. The trusted
+compiler maps repeated fill/click pairs into parameterized operations and
+add-multiple workflows without interpreting model code, paths or selectors.
 The architecture and operation consumers are recorded in the run summary.
 
     npm run ai:test -- --self-test --output-folder reference
@@ -139,7 +147,7 @@ and Chromium there if necessary.
 
 ## Isolation and scope
 
-The seven active project agents have deny-by-default tool permissions. The
+The four active project agents have deny-by-default tool permissions. The
 preflight checks the effective rules; it allows only the previously observed
 OpenCode tool-output directory exception. The host plugin, global
 policy and provider are outside our control. Do not weaken the preflight or
@@ -157,18 +165,23 @@ defective and never modify the original fixture.
 
 The native Playwright Test MCP is deliberately disabled in this project. The
 original native tools require wider permissions; they are not used in the
-current controlled loop. The custom Planner, Generator, Reviewer, Analyst and
-Healer roles provide the equivalent text-only workflow. Native MCP testing and
+current controlled loop. The custom Planner, Reviewer, Analyst and Healer roles provide the
+controlled text-only workflow. Native MCP testing and
 general-purpose application adapters belong to later stages.
 
 Passing the fixed mutations does not guarantee comprehensive testing. Human
 decisions are still needed for new requirements and real application defects.
 
-## v0.5 verification
+## Verification
 
-20 engine unit tests passed and Playwright discovered seven reference specs in seven
-files. Actual browser execution was blocked in the packaging environment by a
-missing Chromium executable. Live Feniks execution requires an authorized CLI.
+Run the engine tests and the recorded failure regression independently of Feniks:
+
+    npm run ai:unit
+    npm run test:browser -- --grep "recorded failure"
+
+The browser regression uses two recorded synthetic candidates and actual baseline
+and mutation execution, with scripted agent responses. It requires installed
+Playwright Chromium. A live model run remains a separate acceptance check.
 
 ## External exports (IMP-01)
 

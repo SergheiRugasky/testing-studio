@@ -39,7 +39,7 @@ export function defaultArchitecture(plan,suite) {
     const blocks=[];
     for(let i=0;i<c.steps.length;i++) {
       if(isAssertion(c.steps[i])&&(i===c.steps.length-1||!isAssertion(c.steps[i+1]))) {
-        blocks.push({title:'Verify '+plan.cases.find(p=>p.id===c.id).objective.slice(0,75).replace(/[\x00-\x1f\x7f]/g,' ')+' ('+(blocks.length+1)+')',through:i+1});
+        blocks.push({title:plan.cases.find(p=>p.id===c.id).objective.slice(0,75).replace(/[\x00-\x1f\x7f]/g,' ')+' ('+(blocks.length+1)+')',through:i+1});
       }
     }
     return {id:c.id,blocks};

@@ -18,3 +18,9 @@
 - Record external delivery receipts; retain legacy named-folder CLI exports.
 - V4 removes the Windows Forms / PowerShell implementation. The browser uses its standard directory picker and copies only canonical project files after successful validation.
 - Windows/.NET integration acceptance remains pending.
+
+## Unreleased — generation repair
+
+- Use one executable specification; derive test definitions and reusable blocks without separate model calls.
+- Validate mutations before independent review; repair affected cases without rewriting unrelated tests.
+- Keep existing export and evidence contracts; add the recorded order-mutation regression.
