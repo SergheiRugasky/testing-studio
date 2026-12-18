@@ -1,0 +1,20 @@
+{
+  "name": "feniks-testing-playground",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "ai:unit": "node --test tests/engine/*.test.mjs",
+    "ai:test": "node src/cli.mjs",
+    "test:browser": "playwright test",
+    "browser:install": "playwright install chromium",
+    "ai:export": "node src/replay.mjs --export-only",
+    "ai:replay": "node src/replay.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

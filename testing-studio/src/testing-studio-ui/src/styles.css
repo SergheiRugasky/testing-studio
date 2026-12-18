@@ -1,0 +1,2 @@
+:root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#14243b;background:#f3f5f9;font-synthesis:none;font-size:14px;line-height:1.55}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #5997e6;outline-offset:2px}h1,h2,h3,p{margin:0}button{transition:background .15s,color .15s}::selection{background:#c9dcf9}

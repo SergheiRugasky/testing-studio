@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Expert Register</title></head>
+<body><h1>Expert Register</h1><label for="name">Name</label>
+<input id="name" required><button id="add">Add expert</button><ul id="experts"></ul>
+<script>
+document.getElementById('add').onclick = () => {
+    const input = document.getElementById('name');
+    if (!input.value.trim()) return;
+    const item = document.createElement('li');
+    item.textContent = input.value.trim();
+    document.getElementById('experts').appendChild(item);
+    input.value = '';
+};
+</script></body></html>

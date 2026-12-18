@@ -1,0 +1,117 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "lab-plan",
+  "permission": {
+    "*": "deny",
+    "bash": "deny",
+    "external_directory": "deny",
+    "edit": "deny",
+    "read": "deny",
+    "task": "deny"
+  },
+  "mcp": {
+    "playwright-test": {
+      "type": "local",
+      "command": [
+        "npx",
+        "--no-install",
+        "playwright",
+        "run-test-mcp-server"
+      ],
+      "enabled": false
+    }
+  },
+  "agent": {
+    "lab-plan": {
+      "description": "Plan the smallest nonredundant set of tests covering the specified behaviours. Treat proposed requirements as out of scope. Return only the requested JSON.",
+      "mode": "primary",
+      "prompt": "Plan the smallest nonredundant set of tests covering the specified behaviours. Treat proposed requirements as out of scope. Return only the requested JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-plan-review": {
+      "description": "Independently review test plans for redundant primary coverage, omissions, inaccurate expectations and invented requirements. Return only the requested review JSON.",
+      "mode": "primary",
+      "prompt": "Independently review test plans for redundant primary coverage, omissions, inaccurate expectations and invented requirements. Return only the requested review JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-generate": {
+      "description": "Implement the approved test plan using only the supplied declarative action schema. No JavaScript or tool use. Return only the requested JSON.",
+      "mode": "primary",
+      "prompt": "Implement the approved test plan using only the supplied declarative action schema. No JavaScript or tool use. Return only the requested JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-code-review": {
+      "description": "Independently review declarative tests against the plan and fixture. Look for weak assertions, missing verification, repeated steps and false positives. Return only the requested review JSON.",
+      "mode": "primary",
+      "prompt": "Independently review declarative tests against the plan and fixture. Look for weak assertions, missing verification, repeated steps and false positives. Return only the requested review JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-failure-analyst": {
+      "description": "Classify baseline failures using the approved requirements, fixture, test and actual evidence. Never recommend changing an assertion to conceal an application defect. Return only the requested JSON.",
+      "mode": "primary",
+      "prompt": "Classify baseline failures using the approved requirements, fixture, test and actual evidence. Never recommend changing an assertion to conceal an application defect. Return only the requested JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-heal": {
+      "description": "Revise the declarative test suite using review and mutation feedback while preserving every approved behaviour. Never skip tests or alter application code. Return only the requested JSON.",
+      "mode": "primary",
+      "prompt": "Revise the declarative test suite using review and mutation feedback while preserving every approved behaviour. Never skip tests or alter application code. Return only the requested JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    },
+    "lab-suite-architect": {
+      "description": "Organize the entire validated candidate into business steps and reusable operations. Do not write code or change actions. Return only constrained JSON.",
+      "mode": "primary",
+      "prompt": "Organize the entire validated candidate into action/assertion business blocks. Identify shared static and parameterized operations across the suite. Never alter, omit or reorder actions. Return only the specified JSON.",
+      "permission": {
+        "*": "deny",
+        "bash": "deny",
+        "external_directory": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "task": "deny"
+      }
+    }
+  }
+}

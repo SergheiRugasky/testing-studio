@@ -1,0 +1,171 @@
+# Feniks Testing Playground
+
+A standalone, disposable proof of concept for autonomous test orchestration.
+It is **not** connected to any real application repositories or APIs.
+Everything required by this project lives in this single root, except the already
+installed authorized Feniks/OpenCode executable and standard Node.js dependencies.
+
+## Start here (PowerShell)
+
+From the repository root:
+
+    Set-Location feniks-playground
+    npm ci
+    npm run ai:unit
+    npm run browser:install
+    npm run ai:test -- --self-test
+
+For AI generation, configure an authorized OpenCode model locally (see the root
+README), then run `npm run ai:test`. Node 22 or newer and the pinned Playwright
+dependency are required; AI runs also require OpenCode on PATH. Use your
+approved package registry and browser installation policy. The project does
+not change global OpenCode settings.
+
+## Structure
+
+    feniks-playground/
+      README.md
+      AGENTS.md                   # persistent development and safety rules
+      package.json                # npm commands and dependencies
+      opencode.json               # seven project agents; tool permissions
+      playwright.config.mjs       # browser smoke-test configuration
+      fixtures/
+        expert-register.html      # one local synthetic application
+      src/
+        cli.mjs                   # command entry point
+        workflow.mjs              # stage control and bounded revision loop
+        feniks.mjs                # adapter, JSON events, permission preflight
+        policy.mjs                # validation, fixed mutations, reference cases
+        browser.mjs               # trusted Playwright action interpreter
+        architecture.mjs          # business blocks and common operations
+        export.mjs                # accepted-run validation and lookup
+        project-export.mjs        # deterministic multi-file project exporter
+        replay.mjs                # replay/export command (no AI)
+      tests/
+        engine/                   # unit tests of the orchestrator
+        browser/                  # direct Playwright smoke tests
+      artifacts/                  # created at runtime, ignored by Git
+        runs/                     # per-run intermediates and diagnostic output
+        exports/                  # selected named output folders and run versions
+        playwright/               # smoke-test output
+
+No old experiments, copies of test suites, authentication state, logs, backups,
+node_modules, or generated reports are shipped. No files outside the project are
+needed from earlier experiments.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| npm run ai:unit | Unit tests for the orchestration engine (no browser or AI) |
+| npm run test:browser | Direct Playwright smoke test |
+| npm run ai:test -- --self-test | Reference suite: seven cases, eight mutations, no AI |
+| npm run ai:test | Autonomous workflow against the synthetic application |
+| npm run ai:export | Export the latest accepted AI suite as a organized Playwright project |
+| npm run ai:replay | Execute the latest accepted AI suite with Playwright |
+| npm run ai:replay -- --headed | Watch the browser execute the actual accepted suite |
+| npm run ai:test -- --review-model "provider/review-model" | Optional independent review model |
+
+Generation uses FENIKS_MODEL or --model; review uses FENIKS_REVIEW_MODEL or --review-model, falling back to the generation model.
+You can also set `--model <id>`. The optional `--requirement <text>` is context
+for our fixed synthetic fixture, not support for arbitrary application tests.
+
+## Execution
+
+1. Check the effective Feniks agent permissions and stop on unexpected permissions.
+2. Plan 4–8 independent cases covering the eight required behaviours exactly once
+   as primary coverage. Review independently; retry at most three times.
+3. Generate declarative test actions. The Suite Architect groups the actual
+   candidate into business blocks, and the engine compiles repeated operations.
+   Review both the assertions and the architecture independently.
+4. Execute the candidate against the correct fixture, then eight deliberately
+   defective variants. Each mapped test must detect its own defect through
+   an actual assertion failure.
+5. Analyse baseline failures. For application defects, unclear diagnoses or
+   infrastructure errors, stop. For a test defect or review rejection, revise
+   using the Healer; maximum three suite attempts.
+6. Accept only if the independent review approves, all baseline tests pass and
+   all eight required mutations are detected. Then the actual exported project
+   must pass Playwright execution before publishing the chosen output folder.
+
+The terminal identifies the current stage and prints a heartbeat during Feniks
+calls (timeout: five minutes each). Candidate review issues and measured mutation
+failures are visible. All raw output is placed in a single timestamped run folder
+under artifacts/runs; the terminal gives its path. On rejected suites, the
+summary reports the last evaluated candidate rather than misleading 0/0 totals.
+There is no reporting UI in this stage. Engine outputs can be consumed later by
+an independent interface.
+
+## Export and replay
+
+New runs produce an organized project in artifacts/runs/<RUN-ID>/playwright-project.
+After its baseline Playwright execution passes, a clean copy is published to
+artifacts/exports/<OUTPUT-FOLDER>/<RUN-ID>. Default folder is default.
+Each scenario has its own Txx.spec.ts and JSON data file. Generated projects
+include only the necessary fixture, page object, common step, workflow and
+assertion files, a Playwright config, package.json, README and manifest.json.
+Generic utilities are not generated unless required by a supported adapter.
+
+The architect receives the actual candidate and returns one-based inclusive
+business-block boundaries and titles. Every original action must appear in
+order exactly once; each block ends in assertions. The trusted compiler maps
+repeated fill/click pairs into parameterized operations and add-multiple
+workflows. It never interprets arbitrary model code, paths or selectors.
+The architecture and operation consumers are recorded in the run summary.
+
+    npm run ai:test -- --self-test --output-folder reference
+    npm run ai:test -- --output-folder expert-tests
+    npm run ai:export -- --output-folder expert-tests
+
+Existing accepted v0.4 runs can be exported using deterministic grouping (no
+new AI call). Old monolithic exports remain untouched. Existing runs exported
+on demand can be executed with ai:replay; export-only does not run a browser.
+
+    npm run ai:replay -- --run "<RUN-ID>" --headed --slow-mo 1000
+
+Replay defaults to the latest accepted AI run; select a self-test by its exact
+timestamp. It runs the canonical organized baseline project, no Feniks calls.
+Headed replay defaults to 600ms slow motion; headless to zero (0–3000ms).
+
+    npx --no-install playwright test --config artifacts/exports/expert-tests/<RUN-ID>/playwright.config.ts
+
+Output folder is a simple 1–64 character name under artifacts/exports (letters,
+numbers, dash, underscore; reserved device names forbidden). Absolute paths,
+traversal and linked export directories are rejected. Each run has its own
+timestamp folder; existing modified or unexpected source files are rejected,
+not overwritten. The model never chooses disk paths. Copy a published project
+elsewhere to maintain it independently; install its pinned Playwright dependency
+and Chromium there if necessary.
+
+## Isolation and scope
+
+The seven active project agents have deny-by-default tool permissions. The
+preflight checks the effective rules; it allows only the previously observed
+OpenCode tool-output directory exception. The host plugin, global
+policy and provider are outside our control. Do not weaken the preflight or
+grant shell/unsafe browser execution. This is not an operating-system sandbox.
+For unattended native agent execution or access to real repositories, use an
+approved isolated VM or other appropriate OS boundary first.
+
+For this proof of concept, model responses are data. Only fixed JSON actions
+and predefined synthetic input values are accepted. No arbitrary model-produced
+JavaScript, shell commands, selectors, URLs, file uploads, or application edits
+are executed. The trusted Playwright runner loads one local fixture into a fresh
+browser context; network requests are blocked and Chromium sandboxing requested.
+The fixed mutation variants are generated by trusted code. They are intentionally
+defective and never modify the original fixture.
+
+The native Playwright Test MCP is deliberately disabled in this project. The
+original native tools require wider permissions; they are not used in the
+current controlled loop. The custom Planner, Generator, Reviewer, Analyst and
+Healer roles provide the equivalent text-only workflow. Native MCP testing and
+general-purpose application adapters belong to later stages.
+
+Passing the fixed mutations does not guarantee comprehensive testing. Human
+decisions are still needed for new requirements and real application defects.
+
+## v0.5 verification
+
+20 engine unit tests passed and Playwright discovered seven reference specs in seven
+files. Actual browser execution was blocked in the packaging environment by a
+missing Chromium executable. Live Feniks execution requires an authorized CLI.

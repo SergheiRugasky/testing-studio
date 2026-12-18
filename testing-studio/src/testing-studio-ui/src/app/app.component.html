@@ -1,0 +1,128 @@
+<div class="studio">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">TS</div><div><strong>Testing Studio</strong><span>Local workspace</span></div></div>
+    <button class="primary new-run" [attr.aria-pressed]="configuring()" (click)="configuring.set(true)">＋ New run</button>
+    <button class="workspace-link" [class.selected]="!configuring()" (click)="configuring.set(false)">Run workspace</button>
+    <div class="sidebar-heading">RUN HISTORY <button class="icon-button" (click)="initialize()" aria-label="Refresh history">↻</button></div>
+    <input class="search" aria-label="Search run history" placeholder="Search runs..." [ngModel]="search()" (ngModelChange)="search.set($event)">
+    <div class="run-list">
+      @for(run of filteredRuns();track run.id){
+        <button class="run-item" [class.selected]="selected()?.id===run.id&&!configuring()" [attr.aria-pressed]="selected()?.id===run.id&&!configuring()" (click)="openRun(run.id)">
+          <div class="run-row"><strong>{{run.model?'AI generation':run.mode}}</strong><span class="small-score">{{run.baselineTotal?run.baselinePassed+'/'+run.baselineTotal:'—'}}</span></div>
+          <div class="run-name">{{runDate(run.id)}}</div><div class="run-model">{{run.status==='accepted'?'✓ ':''}}{{run.status}} · {{shortModel(run.model)}}</div>
+        </button>
+      } @empty {<p class="side-empty">{{loading()?'Loading runs…':'No matching runs.'}}</p>}
+    </div>
+    <div class="sidebar-footer"><div class="run-row"><span class="status-dot" [class.good]="config()?.engineAvailable"></span>{{config()?.engineAvailable?'Engine available':'Engine unavailable'}}</div><span class="path" [title]="config()?.enginePath">{{config()?.enginePath||'Local API'}}</span></div>
+  </aside>
+  <main class="workspace">
+    @if(running()&& (configuring()||view()!=='execution')){<div class="surface stage-detail"><span><strong>Execution in progress</strong> · {{job()?.operation}}</span><button class="secondary" (click)="configuring.set(false);setView('execution')">View live execution</button></div>}
+    @if(error()){<div class="error-banner" role="alert">{{error()}} <button (click)="error.set('')" aria-label="Dismiss error">×</button></div>}
+    @if(configuring()){
+      <header class="topbar"><div><div class="breadcrumb">Workspace / New run</div><h1>Configure execution</h1></div><button class="secondary" (click)="configuring.set(false)">Back to results</button></header>
+      <section class="surface config-panel">
+        <div class="panel-heading"><h2>Models and requirements</h2></div>
+        <div class="config-body">
+          <div class="form-grid">
+            <label>Generation model<select [ngModel]="model()" (ngModelChange)="model.set($event)" [disabled]="running()">@for(option of config()?.models??[];track option){<option [value]="option">{{shortModel(option)}}</option>}</select></label>
+            <label>Review model<select [ngModel]="reviewModel()" (ngModelChange)="reviewModel.set($event)" [disabled]="running()">@for(option of config()?.models??[];track option){<option [value]="option">{{shortModel(option)}}</option>}</select></label>
+          </div>
+          <label>Requirement <span class="muted">Optional · synthetic fixture only</span><textarea rows="3" maxlength="500" placeholder="Verify expert creation and its edge cases" [ngModel]="requirement()" (ngModelChange)="requirement.set($event)" [disabled]="running()"></textarea></label>
+          <label>Output folder <span class="muted">Within engine artifacts/exports</span><input maxlength="64" [ngModel]="outputFolder()" (ngModelChange)="outputFolder.set($event)" [disabled]="running()"></label>
+          @if(!validOutputFolder()){<p class="error-text" role="alert">Use a simple folder name: letters, numbers, dash or underscore; no paths or reserved names.</p>}
+          <div class="safeguards"><h3>Execution safeguards</h3><p>✓ Tool-denied agents · Restricted test definitions</p><p>✓ Baseline and mutation acceptance gates · Bounded retries</p><small>Existing engine policy, read-only</small></div>
+          <div class="actions"><button class="primary" [disabled]="!validOutputFolder()||running()||busy()||!config()?.engineAvailable" (click)="generate()">Generate &amp; validate</button><button class="secondary" [disabled]="!validOutputFolder()||running()||busy()||!config()?.engineAvailable" (click)="selfTest()">Self-test</button></div>
+        </div>
+      </section>
+    } @else {
+      <header class="topbar">
+        <div><div class="breadcrumb">Workspace / Runs</div><h1>{{selected()?.summary.mode||'Test run'}}</h1>@if(selected();as detail){<p class="muted">{{runDate(detail.id)}} · {{shortModel(detail.summary.usage?.at(0)?.model)}}</p>}</div>
+        <div class="actions">
+          @if(selected();as detail){<span class="pill" [class.good]="detail.summary.status==='accepted'">{{detail.summary.status==='accepted'?'✓ ':''}}{{detail.summary.status}}</span>}
+          <button class="secondary" (click)="htmlReport()" [disabled]="!selected()">Export HTML</button>
+          <button class="secondary" (click)="replay(false)" [disabled]="selected()?.summary.status!=='accepted'||running()||busy()||!config()?.engineAvailable">Replay</button>
+          <button class="primary" (click)="replay(true)" [disabled]="selected()?.summary.status!=='accepted'||running()||busy()||!config()?.engineAvailable">▶ Watch replay</button>
+        </div>
+      </header>
+      @if(selected();as detail){
+        <section class="surface metrics" aria-label="Run metrics">
+          <div class="metric"><span>Tests passed</span><strong>{{baselineLabel()}}</strong><small>Baseline validation</small></div>
+          <div class="metric"><span>Mutations detected</span><strong>{{mutationLabel()}}</strong><small>Injected defects</small></div>
+          <div class="metric"><span>Model time</span><strong>{{formatSeconds(detail.summary.totals?.elapsedMs??0)}}</strong><small>{{detail.summary.totals?.calls??0}} model calls</small></div>
+          <div class="metric"><span>Tokens used</span><strong>{{(detail.summary.totals?.total??0)|number}}</strong><small>Reported by Feniks</small></div>
+        </section>
+        @if(detail.summary.blocker){<div class="blocker" role="status"><strong>Blocker</strong><p>{{detail.summary.blocker}}</p></div>}
+        <section class="surface">
+          <div class="panel-heading"><h2>Generation &amp; validation pipeline</h2><span class="muted">Plan: {{detail.summary.planAttempts?.length??0}} · Suite: {{detail.summary.suiteAttempts?.length??0}} attempts</span></div>
+          <div class="stage-grid">@for(item of stages();track item.id){<button class="stage" [class.selected]="selectedStage()===item.id" [attr.aria-pressed]="selectedStage()===item.id" (click)="selectedStage.set(item.id)"><strong>{{item.title}}</strong><small>{{item.detail}}</small><span class="stage-status" [class.good]="item.good">{{item.good?'✓ ':''}}{{item.status}}</span></button>}</div>
+          @if(stage();as item){<div class="stage-detail"><div><strong>{{item.title}} · {{item.status}}</strong><p class="muted">{{item.detail}}</p></div><button class="secondary" (click)="openStage()">{{item.id==='validate'?'View validation':item.id==='plan'?'View test cases':item.id==='architecture'?'View architecture':'View review decisions'}}</button></div>}
+        </section>
+      }
+      <nav class="tabs" aria-label="Run views">
+        <button [class.current]="view()==='tests'" [attr.aria-pressed]="view()==='tests'" (click)="setView('tests')">Test cases <span>{{tests().length}}</span></button>
+        <button [class.current]="view()==='mutations'" [attr.aria-pressed]="view()==='mutations'" (click)="setView('mutations')">Mutation results <span>{{mutations().length}}</span></button>
+        <button [class.current]="view()==='architecture'" [attr.aria-pressed]="view()==='architecture'" (click)="setView('architecture')">Architecture</button>
+        <button [class.current]="view()==='reviews'" [attr.aria-pressed]="view()==='reviews'" (click)="setView('reviews')">Reviews</button>
+        <button [class.current]="view()==='execution'" [attr.aria-pressed]="view()==='execution'" (click)="setView('execution')">Live execution @if(running()){<span class="live-dot"></span>}</button>
+        <button [class.current]="view()==='spec'" [attr.aria-pressed]="view()==='spec'" (click)="setView('spec')">Playwright source</button>
+      </nav>
+      @switch(view()){
+        @case('tests'){
+          <div class="test-grid">
+            <section class="surface"><div class="panel-heading"><h2>{{evidence()?.label||'Test cases'}}</h2><span class="muted">{{baselineLabel()}}</span></div>
+              @for(item of tests();track item.id){
+                <button class="test-row" [class.selected]="inspectedTest()?.id===item.id" [attr.aria-pressed]="inspectedTest()?.id===item.id" (click)="selectedTestId.set(item.id)"><code>{{item.id}}</code><span><strong>{{item.objective}}</strong><small>{{item.covers.join(' · ')}}</small></span><span class="pill" [class.good]="item.result?.passed===true">{{item.result?.passed===true?'✓ Passed':item.result?.passed===false?'Failed':'Not run'}}</span></button>
+              } @empty {<div class="empty"><h3>No test cases available</h3><p>Select a run or start a new execution.</p></div>}
+            </section>
+            <section class="surface"><div class="panel-heading"><h2>Test inspector</h2>@if(inspectedTest();as item){<span class="pill" [class.good]="item.result?.passed===true">{{item.result?.passed===true?'✓ Passed':item.result?.passed===false?'Failed':'Not run'}}</span>}</div>
+              @if(inspectedTest();as item){
+                <div class="inspector"><small>{{item.id}}</small><h3>{{item.objective}}</h3>
+                  <div class="detail-group"><h4>Expected behaviour</h4><p>{{item.expected}}</p></div>
+                  <div class="detail-group"><h4>Generated steps · execution order</h4><ol class="steps">@for(step of item.steps;track $index){<li><span class="phase">{{stepPhase(step)}}</span><code>{{step.action}}</code><span>{{actionValue(step.value)}}</span></li>}@empty{<li>No generated steps available.</li>}</ol></div>
+                  <div class="detail-group"><h4>Planned coverage</h4><div class="tags">@for(coverage of item.covers;track coverage){<span>{{coverage}}</span>}</div></div>
+                  <div class="detail-group"><h4>Mutation results</h4>@for(mutation of item.mutations;track $index){<div class="mutation-line"><span>{{mutation.behaviour}}</span><span class="pill" [class.good]="mutation.killed">{{mutation.killed?'✓ Detected':'Missed'}}</span></div>}@empty{<p class="muted">No measured mutation results for this test.</p>}</div>
+                  @if(item.result?.message){<p class="error-text">{{item.result?.message}}</p>}
+                </div>
+              }@else{<div class="empty">Select a test to inspect its evidence.</div>}
+            </section>
+          </div>
+        }
+        @case('mutations'){
+          <section class="surface"><div class="panel-heading"><h2>Mutation validation</h2><span class="muted">{{mutationLabel()}}</span></div>
+            <table class="mutation-table"><thead><tr><th>Mutation</th><th>Test case</th><th>Result</th></tr></thead><tbody>@for(mutation of mutations();track $index){<tr><td>{{mutation.behaviour}}</td><td><button class="text-button" (click)="selectedTestId.set(mutation.id);setView('tests')">{{mutation.id}}</button></td><td><span class="pill" [class.good]="mutation.killed">{{mutation.killed?'✓ Detected':'Missed'}}</span></td></tr>}@empty{<tr><td colspan="3">No mutation results available.</td></tr>}</tbody></table>
+          </section>
+        }
+        @case('architecture'){
+          <div class="review-grid">
+            <section class="surface"><div class="panel-heading"><h2>Business steps</h2></div>
+              @for(entry of architecture()?.cases??[];track entry.id){<div class="review-row"><strong>{{entry.id}}</strong>@for(block of entry.blocks;track $index){<p>{{block.title}} · through action {{block.through}}</p>}</div>}@empty{<p class="empty-note">No architecture recorded. Older runs can be exported using deterministic grouping.</p>}
+            </section>
+            <section class="surface"><div class="panel-heading"><h2>Reusable operations</h2></div>
+              @for(entry of dependencies();track entry[0]){<div class="agent-row"><strong>{{entry[0]}}</strong><span>{{entry[1].join(', ')}}</span></div>}@empty{<p class="empty-note">No dependency manifest recorded.</p>}
+            </section>
+          </div>
+        }
+        @case('reviews'){
+          <div class="review-grid">
+            <section class="surface"><div class="panel-heading"><h2>Review decisions</h2></div>
+              @for(attempt of selected()?.summary.planAttempts??[];track attempt.attempt){<div class="review-row"><strong>Plan {{attempt.attempt}}</strong><span class="pill" [class.good]="attempt.review?.approved===true">{{attempt.review?.approved===true?'Accepted':attempt.review?.approved===false?'Rejected':'Unreviewed'}}</span><p>{{attempt.review?.issues?.join('; ')||attempt.error||''}}</p></div>}
+              @for(attempt of selected()?.summary.suiteAttempts??[];track attempt.attempt){<div class="review-row"><strong>Suite {{attempt.attempt}}</strong><span class="pill" [class.good]="attempt.review?.approved===true">{{attempt.review?.approved===true?'Accepted':attempt.review?.approved===false?'Rejected':'Unreviewed'}}</span><p>{{attempt.review?.issues?.join('; ')||attempt.error||''}}</p>@if(attempt.diagnosis;as diagnosis){<p>{{diagnosis.classification}}: {{diagnosis.explanation}}</p>}</div>}
+              @if(!(selected()?.summary.planAttempts?.length||selected()?.summary.suiteAttempts?.length)){<p class="empty-note">No AI review for this run.</p>}
+            </section>
+            <section class="surface"><div class="panel-heading"><h2>Agent calls</h2></div>@for(call of selected()?.summary.usage??[];track $index){<div class="agent-row"><div><strong>{{call.role}}</strong><small>{{shortModel(call.model)}}</small></div><span>{{formatSeconds(call.elapsedMs)}}</span></div>}@empty{<p class="empty-note">No model calls recorded.</p>}</section>
+          </div>
+        }
+        @case('execution'){
+          <section class="surface"><div class="execution-header"><div><h2>{{job()?.operation||'No current job'}} <span class="pill" [class.good]="job()?.state==='completed'">{{job()?.state||'Idle'}}</span></h2><p>Current local job · not a historical run log · last 250 lines</p></div><button class="danger" [disabled]="!running()||job()?.state==='cancelling'" (click)="cancel()">Cancel execution</button></div>
+          <div class="terminal" role="log" aria-live="polite">@for(line of job()?.lines??[];track line.sequence){<div [class.stderr]="line.stream==='stderr'"><span>{{line.time|date:'HH:mm:ss'}}</span>{{line.text}}</div>}@empty{<div>No execution output yet.</div>}</div>
+          @if(job()?.exitCode!==null&&job()?.exitCode!==undefined){<p class="exit-code">Exit code: {{job()?.exitCode}}</p>}</section>
+        }
+        @case('spec'){
+          <section class="surface"><div class="execution-header"><div><h2>Playwright project source</h2><p>Read-only scenario specs · exported by the engine</p>@if(selected()?.summary.export?.output;as output){<p>Last automatic output: {{output}}</p>}</div><button class="secondary" (click)="exportSpec()" [disabled]="selected()?.summary.status!=='accepted'||running()||busy()||!config()?.engineAvailable">Export project</button></div><div class="config-body"><label>Export folder under artifacts/exports<input maxlength="64" [ngModel]="outputFolder()" (ngModelChange)="outputFolder.set($event)" [disabled]="running()"></label>@if(!validOutputFolder()){<p class="error-text">Invalid folder name.</p>}</div>
+          @if(specLoading()){<p class="empty-note">Loading source…</p>}@else if(spec()!==null){<pre class="source">{{spec()}}</pre>}@else{<div class="empty"><h3>No exported spec</h3><p>Export an accepted suite to inspect standalone test source.</p></div>}</section>
+        }
+      }
+    }
+    <footer class="workspace-footer"><span>Local engine · No database · {{connection()}}</span><label>Headed replay delay <input type="number" min="0" max="3000" step="100" [ngModel]="slowMo()" (ngModelChange)="slowMo.set($event)" aria-label="Replay delay in milliseconds"> ms</label></footer>
+  </main>
+</div>
