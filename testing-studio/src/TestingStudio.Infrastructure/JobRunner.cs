@@ -1,18 +1,21 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TestingStudio.Application;
+using TestingStudio.Infrastructure.Persistence;
 
 namespace TestingStudio.Infrastructure;
 
-public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, OutputDirectories directories, IJobUpdates updates, ILogger<JobRunner> logger)
+public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, OutputDirectories directories, IJobUpdates updates, ILogger<JobRunner> logger, RunPersistence persistence)
     : BackgroundService
 {
-    private sealed class Job(string operation, string[] arguments, string? destination, string? outputPath)
+    private sealed class Job(string operation, string[] arguments, string? destination, string? outputPath, string? runId)
     {
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public string Operation { get; } = operation;
+        public string? RunId { get; } = runId;
         public string[] Arguments { get; } = arguments;
         public DateTimeOffset Started { get; } = DateTimeOffset.UtcNow;
         public DateTimeOffset? Finished { get; set; }
@@ -33,6 +36,13 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, Ou
     public async Task<JobSnapshot> StartAsync(CommandRequest request, CancellationToken cancellationToken)
     {
         if (!artifacts.EngineAvailable) throw new InvalidOperationException("Engine directory is not available.");
+        if (request.Operation is ("generate" or "self-test") &&
+            request.PlannedRunId is null && request.Destination is null)
+            request = request with
+            {
+                PlannedRunId = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH-mm-ss-fff'Z'", CultureInfo.InvariantCulture)
+            };
+
         var args = CommandPolicy.BuildArguments(request, options);
         string? destination = null;
         string? outputPath = null;
@@ -57,7 +67,7 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, Ou
                 throw new InvalidOperationException("Previous process termination was not verified. Inspect processes and restart Studio.");
             if (current is { State: "queued" or "running" or "cancelling" })
                 throw new InvalidOperationException("A job is already active.");
-            var job = new Job(request.Operation, args, destination, outputPath);
+            var job = new Job(request.Operation, args, destination, outputPath, request.PlannedRunId);
             if (!queue.Writer.TryWrite(job))
             {
                 job.Cancellation.Dispose();
@@ -109,8 +119,12 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, Ou
                 StandardErrorEncoding = System.Text.Encoding.UTF8
             }
         };
+        // The engine and its agent processes do not need database credentials.
+        process.StartInfo.Environment.Remove("ConnectionStrings__TestingStudio");
+        process.StartInfo.Environment.Remove("ConnectionStrings:TestingStudio");
         foreach (var argument in job.Arguments) process.StartInfo.ArgumentList.Add(argument);
         bool started = false;
+        bool freshRun = false;
         int? exitCode = null;
         string finalState;
         Task output = Task.CompletedTask;
@@ -120,6 +134,13 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, Ou
             linked.Token.ThrowIfCancellationRequested();
             await ChangeStateAsync(job, "running");
             linked.Token.ThrowIfCancellationRequested();
+            if (job.RunId is not null)
+            {
+                var runDirectory = Path.Combine(options.Root, "artifacts", "runs", job.RunId);
+                if (Path.Exists(runDirectory))
+                    throw new InvalidOperationException("Run ID already exists; choose a new run.");
+                freshRun = true;
+            }
             started = process.Start();
             if (!started) throw new InvalidOperationException("Node could not be started.");
             output = DrainAsync(job, process.StandardOutput, "stdout");
@@ -141,6 +162,22 @@ public sealed class JobRunner(EngineOptions options, ArtifactStore artifacts, Ou
         }
         try { await Task.WhenAll(output, errors).WaitAsync(TimeSpan.FromSeconds(5)); }
         catch (Exception ex) { logger.LogWarning(ex, "Unable to drain process output completely."); }
+        if (started && freshRun && job.RunId is not null && finalState is ("completed" or "failed"))
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                await AppendAsync(job, "stdout", await persistence.PersistAsync(job.RunId, timeout.Token));
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning("Run metadata persistence failed for {RunId} ({ErrorType}).",
+                    job.RunId, exception.GetType().Name);
+                await AppendAsync(job, "stderr", "PostgreSQL persistence failed; run artifacts remain on disk.");
+            }
+        }
+
         JobSnapshot result;
         lock (gate)
         {

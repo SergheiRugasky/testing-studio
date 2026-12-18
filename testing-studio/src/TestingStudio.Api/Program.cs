@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using TestingStudio.Api;
 using TestingStudio.Application;
 using TestingStudio.Infrastructure;
+using TestingStudio.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:5187");
@@ -12,7 +14,13 @@ var engine = new EngineOptions(
     builder.Configuration.GetSection("TestingStudio:OutputRoots").Get<string[]>());
 builder.Services.AddSingleton(engine);
 builder.Services.AddSingleton<ArtifactStore>();
+if (builder.Configuration.GetConnectionString("TestingStudio") is { Length: > 0 } connectionString)
+{
+    builder.Services.AddDbContext<StudioDbContext>(options => options.UseNpgsql(
+        connectionString, postgres => postgres.MigrationsHistoryTable("__ef_migrations_history", "studio")));
+}
 builder.Services.AddSingleton<OutputDirectories>();
+builder.Services.AddSingleton<RunPersistence>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IJobUpdates, HubJobUpdates>();
 builder.Services.AddSingleton<JobRunner>();

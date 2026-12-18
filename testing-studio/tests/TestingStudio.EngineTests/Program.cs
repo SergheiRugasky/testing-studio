@@ -1,5 +1,8 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using TestingStudio.Application;
 using TestingStudio.Infrastructure;
+using TestingStudio.Infrastructure.Persistence;
 
 var root = Path.Combine(Path.GetTempPath(), "testing-studio-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -84,7 +87,32 @@ try
     var files = await store.ReadProjectAsync(id, default);
     Check(files is not null && files.Count == expectedFiles.Length && !files.ContainsKey("unrelated.txt") &&
         files["tests/T01.spec.ts"] == "tests/T01.spec.ts", "Browser project delivery allowlist");
-    Console.WriteLine("PASS: command-policy and filesystem checks.");
+    var databaseOptions = new DbContextOptionsBuilder<StudioDbContext>()
+        .UseNpgsql("Host=127.0.0.1;Port=5433;Database=testing_studio;Username=testing_studio_app")
+        .Options;
+    using var database = new StudioDbContext(databaseOptions);
+    var runEntity = database.Model.FindEntityType(typeof(RunRecord));
+    Check(runEntity is not null && runEntity.GetSchema() == "studio" && runEntity.GetTableName() == "runs", "Run table mapping");
+    Check(runEntity?.FindPrimaryKey()?.Properties.Single().Name == nameof(RunRecord.Id), "Stable run primary key");
+    Check(runEntity?.FindProperty(nameof(RunRecord.Id))?.GetMaxLength() == 24, "Run ID length");
+    Check(runEntity?.FindProperty(nameof(RunRecord.StartedAtUtc))?.GetColumnType() == "timestamp with time zone",
+        "Run timestamp mapping");
+    using var acceptedSummary = JsonDocument.Parse("""{"status":"accepted"}""");
+    var record = RunPersistence.FromSummary(new RunDetail(planned, acceptedSummary.RootElement, false));
+    Check(record.Id == planned && record.Status == "accepted" &&
+        record.StartedAtUtc == new DateTimeOffset(2025, 1, 1, 0, 0, 0, 1, TimeSpan.Zero), "Accepted run metadata");
+    using var failedSummary = JsonDocument.Parse("""{"status":"failed"}""");
+    Check(RunPersistence.FromSummary(new RunDetail(planned, failedSummary.RootElement, false)).Status == "failed",
+        "Failed run metadata");
+    using var invalidSummary = JsonDocument.Parse("""{"status":"running"}""");
+    try
+    {
+        RunPersistence.FromSummary(new RunDetail(planned, invalidSummary.RootElement, false));
+        throw new Exception("Invalid summary was accepted.");
+    }
+    catch (JsonException) { }
+    Reject(() => RunPersistence.FromSummary(new RunDetail("2025-02-31T00-00-00-001Z", acceptedSummary.RootElement, false)));
+    Console.WriteLine("PASS: command-policy, filesystem and database model checks.");
 }
 finally { Directory.Delete(root, true); }
 
